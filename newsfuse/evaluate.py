@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
 
 from .data import Cluster
+from .parallel import process_pool
 from .rouge import score
 from .text import content_tokens, split_sentences, word_count
 
@@ -65,7 +65,7 @@ def evaluate(name: str, system: Summarizer, clusters: list[Cluster], budget: int
     else:
         step = max(1, len(clusters) // (workers * 8))
         jobs = [(system, clusters[i : i + step], budget) for i in range(0, len(clusters), step)]
-        with ProcessPoolExecutor(workers) as pool:
+        with process_pool(workers) as pool:
             rows = [row for part in pool.map(_run_chunk, jobs) for row in part]
     a = np.array(rows, dtype=float)
     return Result(name, 100 * a[:, :3], a[:, 3].mean(), a[:, 4].mean(), a[:, 5].mean())
