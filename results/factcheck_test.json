@@ -1,0 +1,30 @@
+{
+  "data": "Multi-XScience test",
+  "clusters": 5093,
+  "rows": {
+    "faithful": {
+      "cases": 25458,
+      "flagged": 0.2
+    },
+    "new_number": {
+      "cases": 3092,
+      "flagged": 100.0
+    },
+    "swapped_number": {
+      "cases": 2765,
+      "flagged": 91.0
+    },
+    "new_name": {
+      "cases": 8935,
+      "flagged": 97.6
+    },
+    "swapped_name": {
+      "cases": 8784,
+      "flagged": 90.9
+    },
+    "negation": {
+      "cases": 12694,
+      "flagged": 99.7
+    }
+  }
+}

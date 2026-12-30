@@ -1,0 +1,36 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: ruff check . && ruff format --check .
+      - run: pytest -q
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Learned ranker must stay ahead of LexRank on real data
+        run: |
+          newsfuse benchmark --split val --limit 500 --out small.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python - <<'EOF'
+          import json
+          r = {s["system"]: s for s in json.load(open("small.json"))["systems"]}
+          assert r["Learned"]["rouge1"] > r["LexRank + MMR"]["rouge1"] > r["Lead"]["rouge1"], r
+          EOF
