@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NewsFuse</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --paper: #eef1f4; --sheet: #ffffff; --ink: #14233a; --soft: #55637a; --rule: #c3ccd8; --alert: #a3123a; --alert-bg: #fbe9ee;
+  --gothic: "Franklin Gothic Medium", "ITC Franklin Gothic Std", "Libre Franklin", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --text: Charter, "Bitstream Charter", "Iowan Old Style", Cambria, "Source Serif 4", serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 var(--text); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid #0068a8; outline-offset: 2px; }
+.top { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: end; padding: 20px clamp(16px, 4vw, 48px); border-bottom: 3px solid var(--ink); }
+.top h1 { font: 34px/1 var(--gothic); margin: 0 auto 0 0; letter-spacing: -.01em; }
+.top label { font: 15px/1.3 var(--gothic); color: var(--soft); display: grid; gap: 4px; }
+.top select, .top input { font: 16px/1.2 var(--gothic); color: var(--ink); height: 40px; padding: 0 10px; border: 1px solid var(--ink); background: var(--sheet); border-radius: 0; }
+.top input { width: 92px; }
+.go { font: 17px/1 var(--gothic); height: 40px; padding: 0 20px; border: 0; background: var(--ink); color: #fff; cursor: pointer; }
+.go:disabled { opacity: .55; cursor: progress; }
+.brief { padding: 32px clamp(16px, 4vw, 48px) 36px; background: var(--sheet); border-bottom: 1px solid var(--rule); }
+.brief p.sum { margin: 0; max-width: 33em; font-size: clamp(20px, 2.1vw, 26px); line-height: 1.5; }
+.brief .hint { margin: 0; max-width: 36em; color: var(--soft); }
+.brief .bad { color: var(--alert); }
+.line { cursor: pointer; background: linear-gradient(var(--c), var(--c)) 0 100% / 100% 2px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 1px 0 2px; }
+.line:hover, .line.on { background-size: 100% 100%; color: #fff; }
+.line sup { font: 13px/1 var(--gothic); color: var(--c); margin-left: 2px; }
+.line:hover sup, .line.on sup { color: #fff; }
+.checks { list-style: none; margin: 22px 0 0; padding: 0; max-width: 44em; font: 16px/1.4 var(--gothic); }
+.checks li { padding: 8px 12px; background: var(--alert-bg); color: var(--alert); margin-top: 6px; }
+.count { margin: 18px 0 0; font: 15px/1.4 var(--gothic); color: var(--soft); }
+.desk { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 0; padding: 24px clamp(16px, 4vw, 48px) 60px; }
+.art { border-top: 8px solid var(--c); padding: 10px 20px 24px 0; min-width: 0; }
+.art header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.art h2 { font: 19px/1.2 var(--gothic); margin: 0 auto 0 0; }
+.art header button { border: 0; background: none; padding: 6px 0; font: 15px/1 var(--gothic); color: var(--soft); text-decoration: underline; cursor: pointer; }
+.art textarea { width: 100%; min-height: 300px; resize: vertical; border: 1px solid var(--rule); background: var(--sheet); padding: 12px; border-radius: 0; font-size: 16px; }
+.art .read { font-size: 16px; }
+.art .read span { transition: background-color .15s; }
+.art .used { box-shadow: inset 0 -2px var(--c); }
+.art .on { background: var(--c); color: #fff; }
+.art .note { font: 15px/1.4 var(--gothic); color: var(--alert); margin: 0 0 8px; }
+.add { align-self: start; min-height: 88px; border: 2px dashed var(--rule); background: none; font: 17px/1.2 var(--gothic); color: var(--soft); cursor: pointer; }
+.add:hover { border-color: var(--ink); color: var(--ink); }
+@media (max-width: 600px) { .top h1 { width: 100%; } .art { padding-right: 0; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<form class="top" id="form">
+  <h1>NewsFuse</h1>
+  <label>Example (invented news)<select id="example"></select></label>
+  <label>Longest summary, words<input id="words" type="number" min="20" max="500" value="110"></label>
+  <button class="go" id="go">Summarize</button>
+</form>
+<main>
+  <section class="brief" id="brief" aria-live="polite"></section>
+  <section class="desk" id="desk" aria-label="Articles"></section>
+</main>
+<script>
+const INKS = ["#0068a8", "#b3126f", "#8a5a00", "#1f7a45", "#6a3fb5", "#b23a12", "#007a80", "#5b6470"];
+const $ = id => document.getElementById(id);
+let articles = [], result = null, examples = [];
+
+function el(tag, props = {}, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children);
+  return e;
+}
+const ink = d => INKS[d % INKS.length];
+const list = ds => ds.map(d => d + 1).join(", ");
+
+function highlight(source, on) {
+  document.querySelectorAll(`[data-source="${source}"]`).forEach(e => e.classList.toggle("on", on));
+}
+function linkable(span, source, target) {
+  span.dataset.source = source;
+  span.tabIndex = 0;
+  const show = on => () => highlight(source, on);
+  span.addEventListener("mouseenter", show(true));
+  span.addEventListener("mouseleave", show(false));
+  span.addEventListener("focus", show(true));
+  span.addEventListener("blur", show(false));
+  const jump = () => document.querySelector(`${target} [data-source="${source}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  span.addEventListener("click", jump);
+  span.addEventListener("keydown", e => { if (e.key === "Enter") jump(); });
+}
+
+function drawBrief(error) {
+  const box = $("brief");
+  if (error) return box.replaceChildren(el("p", { className: "hint bad", textContent: error }));
+  if (!result) return box.replaceChildren(el("p", { className: "hint", textContent:
+    "Paste articles about the same event, one per column, then press Summarize. Every sentence of the summary points back to the article it came from." }));
+  const p = el("p", { className: "sum" });
+  for (const s of result.sentences) {
+    const span = el("span", { className: "line" }, s.text, el("sup", { textContent: list([s.document, ...s.also_in]) }));
+    span.style.setProperty("--c", ink(s.document));
+    linkable(span, s.source, "#desk");
+    p.append(span, " ");
+  }
+  const checks = el("ul", { className: "checks" });
+  for (const f of result.findings) {
+    const text = f.kind === "conflict"
+      ? `The articles disagree: article ${f.sources[0] + 1} says ${f.text}, article ${f.sources[1] + 1} says ${f.note.replace("another source says ", "")}.`
+      : `Check "${f.text}": ${f.note}.`;
+    checks.append(el("li", { textContent: text }));
+  }
+  const total = articles.join(" ").split(/\s+/).filter(Boolean).length;
+  const count = el("p", { className: "count", textContent: `${result.text.split(/\s+/).length} words from ${total}. Small numbers show which articles report the same thing.` });
+  box.replaceChildren(p, ...(result.findings.length ? [checks] : []), count);
+}
+
+function drawDesk() {
+  const desk = $("desk");
+  const used = new Set(result ? result.sentences.map(s => s.source) : []);
+  desk.replaceChildren(...articles.map((text, d) => {
+    const head = el("header", {}, el("h2", { textContent: `Article ${d + 1}` }));
+    const art = el("article", { className: "art" }, head);
+    art.style.setProperty("--c", ink(d));
+    if (result) {
+      head.append(el("button", { type: "button", textContent: "Edit articles", onclick: () => { result = null; draw(); } }));
+      if (result.copies[d] !== undefined) art.append(el("p", { className: "note", textContent: `Ignored: repeats article ${result.copies[d] + 1}.` }));
+      const read = el("div", { className: "read" });
+      result.source_sentences.forEach(([doc, sentence], i) => {
+        if (doc !== d) return;
+        const span = el("span", { textContent: sentence });
+        if (used.has(i)) { span.className = "used"; linkable(span, i, "#brief"); }
+        read.append(span, " ");
+      });
+      art.append(read);
+    } else {
+      if (articles.length > 1) head.append(el("button", { type: "button", textContent: "Remove", onclick: () => { articles.splice(d, 1); draw(); } }));
+      const area = el("textarea", { value: text, placeholder: "Paste an article here", oninput: e => { articles[d] = e.target.value; } });
+      area.setAttribute("aria-label", `Article ${d + 1}`);
+      art.append(area);
+    }
+    return art;
+  }));
+  if (!result && articles.length < 30) desk.append(el("button", { type: "button", className: "add", textContent: "Add an article", onclick: () => {
+    articles.push(""); draw(); document.querySelectorAll("#desk textarea")[articles.length - 1].focus();
+  } }));
+}
+function draw(error) { drawBrief(error); drawDesk(); }
+
+$("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  articles = articles.filter(a => a.trim());
+  if (!articles.length) { articles = [""]; result = null; return draw("There is no article yet. Paste at least one below."); }
+  $("go").disabled = true;
+  try {
+    const r = await fetch("api/summarize", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ documents: articles, words: Number($("words").value) || 110 }) });
+    const body = await r.json();
+    if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Use 20 to 500 words, at most 30 articles, and at most 50,000 characters per article.");
+    result = body; draw();
+  } catch (e) { result = null; draw(e.message); }
+  $("go").disabled = false;
+});
+$("example").addEventListener("change", e => {
+  articles = e.target.value === "" ? ["", ""] : [...examples[e.target.value].documents];
+  result = null; draw();
+});
+fetch("api/examples").then(r => r.json()).then(list => {
+  examples = list;
+  $("example").append(...list.map((x, i) => el("option", { value: i, textContent: x.title })), el("option", { value: "", textContent: "None, start empty" }));
+  articles = [...list[0].documents]; draw();
+});
+</script>
+</body>
+</html>
